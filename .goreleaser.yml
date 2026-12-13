@@ -1,0 +1,83 @@
+# goreleaser config for the public Terraform Registry release of
+# terraform-provider-cloudops. Runs in GitHub Actions
+# (.github/workflows/release.yml) on a v<semver> tag in the public repository,
+# and produces exactly the layout the Registry ingests:
+#
+#   terraform-provider-cloudops_<ver>_<os>_<arch>.zip      one per platform; the binary
+#                                                          inside is terraform-provider-cloudops_v<ver>
+#   terraform-provider-cloudops_<ver>_SHA256SUMS           hashes of every zip + the manifest
+#   terraform-provider-cloudops_<ver>_SHA256SUMS.sig       detached GPG signature of SHA256SUMS
+#   terraform-provider-cloudops_<ver>_manifest.json        terraform-registry-manifest.json
+#                                                          (plugin protocol 6.0)
+#
+# The signing key never exists outside GitHub: its private half and passphrase are
+# the repository secrets GPG_PRIVATE_KEY and PASSPHRASE, and its public half is the
+# one added to the Registry namespace. See
+# docs/features/terraform-provider/DISTRIBUTION.md in the platform repository.
+version: 2
+
+project_name: terraform-provider-cloudops
+
+before:
+  hooks:
+    # Fails the release if go.mod/go.sum are not tidy, rather than silently
+    # building something other than the tagged tree.
+    - go mod tidy -diff
+
+builds:
+  - env:
+      - CGO_ENABLED=0
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
+    ldflags:
+      - "-s -w -X main.version={{ .Version }}"
+    goos:
+      - freebsd
+      - windows
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - "386"
+      - arm
+      - arm64
+    ignore:
+      - goos: darwin
+        goarch: "386"
+      - goos: darwin
+        goarch: arm
+      - goos: windows
+        goarch: arm
+    binary: "{{ .ProjectName }}_v{{ .Version }}"
+
+archives:
+  - formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_SHA256SUMS"
+  algorithm: sha256
+  extra_files:
+    - glob: terraform-registry-manifest.json
+      name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
+
+signs:
+  - artifacts: checksum
+    args:
+      # GPG_FINGERPRINT comes from the import step of the release workflow.
+      - "--batch"
+      - "--local-user"
+      - "{{ .Env.GPG_FINGERPRINT }}"
+      - "--output"
+      - "${signature}"
+      - "--detach-sign"
+      - "${artifact}"
+
+release:
+  extra_files:
+    - glob: terraform-registry-manifest.json
+      name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
+
+changelog:
+  disable: true

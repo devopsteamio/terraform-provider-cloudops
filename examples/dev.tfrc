@@ -1,0 +1,9 @@
+# Terraform CLI config for local provider development.
+# Usage: TF_CLI_CONFIG_FILE=examples/dev.tfrc terraform plan
+# With dev_overrides, `terraform init` is not needed (and will warn).
+provider_installation {
+  dev_overrides {
+    "cloud-ops.io/cloud-ops/cloudops" = "PATH_TO/terraform-provider" # directory containing the built binary
+  }
+  direct {}
+}

@@ -1,0 +1,4 @@
+# Build output (make build, goreleaser).
+/terraform-provider-cloudops
+/terraform-provider-cloudops.exe
+/dist/
