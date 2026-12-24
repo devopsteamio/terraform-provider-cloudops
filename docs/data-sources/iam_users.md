@@ -7,8 +7,8 @@ description: |-
 
 # cloudops_iam_users (Data Source)
 
-All IAM users of the tenant, sorted by email. Useful for bulk group memberships or
-auditing role coverage.
+All IAM users of the tenant, sorted by email. Useful for auditing who has
+which role.
 
 -> Users materialize on their first login — invited-but-never-logged-in people do not
 appear. The list is fetched in pages of 1000 server-side; the provider aggregates all
@@ -19,10 +19,8 @@ pages.
 ```hcl
 data "cloudops_iam_users" "all" {}
 
-# Put every current user into a group
-resource "cloudops_iam_group_membership" "everyone" {
-  group_id = cloudops_iam_group.everyone.id
-  user_ids = [for u in data.cloudops_iam_users.all.users : u.id]
+output "users_without_a_role" {
+  value = [for u in data.cloudops_iam_users.all.users : u.email if length(u.roles) == 0]
 }
 ```
 

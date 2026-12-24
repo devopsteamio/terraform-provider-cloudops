@@ -2,13 +2,13 @@
 page_title: "cloudops_iam_user Data Source - terraform-provider-cloudops"
 subcategory: "IAM"
 description: |-
-  Look up a tenant IAM user by `id` or `email` — typically to feed `cloudops_iam_user_role_assignment` or `cloudops_iam_group_membership`.
+  Look up a tenant IAM user by `id` or `email`: their organization role, status, roles and groups.
 ---
 
 # cloudops_iam_user (Data Source)
 
-Look up a tenant IAM user by `id` or `email` — typically to feed
-`cloudops_iam_user_role_assignment` or `cloudops_iam_group_membership`.
+Look up a tenant IAM user by `id` or `email`: their organization role, status, roles
+and groups.
 
 -> **Users are data-source-only.** Tenant users materialize when they first
 authenticate (synced from the control-plane JWT) and cannot be created or deleted via

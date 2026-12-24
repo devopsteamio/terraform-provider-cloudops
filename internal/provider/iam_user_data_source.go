@@ -47,8 +47,8 @@ func (d *IAMUserDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 		Computed:            true,
 	}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Look up a tenant IAM user by `id` or `email` — typically to feed " +
-			"`cloudops_iam_user_role_assignment` or `cloudops_iam_group_membership`. " +
+		MarkdownDescription: "Look up a tenant IAM user by `id` or `email`: their organization role, status, " +
+			"roles and groups. " +
 			"Email lookup scans the user list (there is no lookup-by-email endpoint).",
 		Attributes: attrs,
 	}

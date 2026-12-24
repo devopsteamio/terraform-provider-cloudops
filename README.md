@@ -34,6 +34,12 @@ provider "cloudops" {
 }
 ```
 
+Marketplace listings (`cloudops_marketplace_listing`, `cloudops_marketplace_ssh_key`,
+`data.cloudops_marketplace_listings`) live on the control plane and use an **org API token**
+(`cpt_…`, `control_plane_token` / `CLOUDOPS_CP_TOKEN`) instead; a listings-only configuration
+needs no tenant `endpoint`/`token`. See [docs/index.md](docs/index.md#marketplace-listings-org-api-token)
+and [examples/marketplace-listing](examples/marketplace-listing/main.tf).
+
 Create an API token: tenant console → IAM → API tokens, or
 `POST /api/iam/api-tokens` with your session. The token is shown once; it inherits at most
 your org role and can be scoped lower (e.g. a `member` token for CI). Treat it like a
@@ -51,7 +57,10 @@ make testacc    # acceptance tests: real terraform apply against internal/fake
 ```
 
 Acceptance tests never touch a live tenant — they run against the in-memory API fake
-(`internal/fake`), which enforces bearer auth and the FastAPI response envelopes. If
+(`internal/fake`), which enforces bearer auth and the FastAPI response envelopes. The
+marketplace resources run against its control-plane twin (`fake.NewControlPlane`), which
+enforces `Bearer cpt_` auth with scopes, the `{error, code}` envelope and the listing state
+rules. If
 `terraform` is not on PATH, point `TF_ACC_TERRAFORM_PATH` at a binary.
 
 To run an unreleased build against a real tenant, use a

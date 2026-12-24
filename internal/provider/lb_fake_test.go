@@ -102,8 +102,9 @@ type fLB struct {
 }
 
 type lbFake struct {
-	mu  sync.Mutex
-	lbs map[string]*fLB
+	mu     sync.Mutex
+	lbs    map[string]*fLB
+	writes int // every request that is not a GET
 }
 
 // lbRegisterFake installs the LB tree handler on the shared fake server.
@@ -162,6 +163,109 @@ func (f *lbFake) seedActive(name, lbType, description string) string {
 	return id
 }
 
+// seedExported inserts an active LB as the platform holds it, from the
+// configuration export's fixture shape (testdata/config_export): its pools
+// with targets, listeners with rules. A listener the fixture marks
+// inline_tls gets a certificate and key stored (never rendered, as in the
+// API), which the export leaves out and an import must not need.
+func (f *lbFake) seedExported(l map[string]any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	str := func(m map[string]any, k string) *string {
+		if v, ok := m[k].(string); ok {
+			return &v
+		}
+		return nil
+	}
+	num := func(m map[string]any, k string) *int {
+		if v, ok := m[k].(float64); ok {
+			i := int(v)
+			return &i
+		}
+		return nil
+	}
+	lb := &fLB{
+		id: l["id"].(string), name: l["name"].(string), description: str(l, "description"),
+		serverID: l["server_id"].(string), lbType: l["lb_type"].(string), status: "active",
+		bindAddress: "192.0.2.10", statsPort: *num(l, "stats_port"),
+	}
+	for _, raw := range l["backend_pools"].([]any) {
+		p := raw.(map[string]any)
+		pool := &fLBPool{
+			id: p["id"].(string), name: p["name"].(string), algorithm: p["algorithm"].(string),
+			hcEnabled: p["health_check_enabled"].(bool), hcType: p["health_check_type"].(string),
+			hcPath: str(p, "health_check_path"), hcInterval: *num(p, "health_check_interval"),
+			hcTimeout: *num(p, "health_check_timeout"), hcHealthy: *num(p, "health_check_healthy_threshold"),
+			hcUnhealthy: *num(p, "health_check_unhealthy_threshold"),
+			hcExpected:  p["health_check_expected_status"].(string), stickyOn: p["sticky_enabled"].(bool),
+			stickyType: str(p, "sticky_type"), stickyName: str(p, "sticky_cookie_name"),
+			stickyTTL: num(p, "sticky_ttl"), connLimit: num(p, "connection_limit"),
+		}
+		for _, rt := range p["targets"].([]any) {
+			t := rt.(map[string]any)
+			pool.targets = append(pool.targets, &fLBTarget{
+				id: t["id"].(string), serverID: str(t, "server_id"), ip: t["ip_address"].(string),
+				port: *num(t, "port"), weight: *num(t, "weight"), enabled: t["enabled"].(bool),
+			})
+		}
+		lb.pools = append(lb.pools, pool)
+	}
+	for _, raw := range l["listeners"].([]any) {
+		li := raw.(map[string]any)
+		listener := &fLBListener{
+			id: li["id"].(string), name: li["name"].(string), port: *num(li, "port"),
+			protocol: li["protocol"].(string), sslCertID: str(li, "ssl_certificate_id"),
+			defaultPoolID: str(li, "default_pool_id"), maxConnections: num(li, "max_connections"),
+			rateLimitRPS: num(li, "rate_limit_rps"), rateLimitBurst: num(li, "rate_limit_burst"),
+		}
+		if li["inline_tls"].(bool) {
+			cert, key := "FAKE-TLS-CERT", "FAKE-TLS-KEY"
+			listener.sslCert, listener.sslKey = &cert, &key
+		}
+		for _, rr := range li["rules"].([]any) {
+			r := rr.(map[string]any)
+			listener.rules = append(listener.rules, &fLBRule{
+				id: r["id"].(string), name: r["name"].(string), priority: *num(r, "priority"),
+				condType: r["condition_type"].(string), condValue: r["condition_value"].(string),
+				poolID: r["target_pool_id"].(string),
+			})
+		}
+		lb.listeners = append(lb.listeners, listener)
+	}
+	f.lbs[lb.id] = lb
+}
+
+// listenerSecrets is every listener's stored inline certificate and key, for
+// a before/after compare (rendered() never shows them, as the API does not).
+func (f *lbFake) listenerSecrets() map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]string{}
+	for _, lb := range f.lbs {
+		for _, l := range lb.listeners {
+			out[l.id] = lbDeref(l.sslCert) + "|" + lbDeref(l.sslKey) + "|" + lbDeref(l.sslCertID)
+		}
+	}
+	return out
+}
+
+// rendered is the LB as GET answers it (nil once gone), for before/after compares.
+func (f *lbFake) rendered(id string) map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	lb, ok := f.lbs[id]
+	if !ok {
+		return nil
+	}
+	return lbRenderLB(lb)
+}
+
+func (f *lbFake) writeCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.writes
+}
+
 func lbDeref(s *string) string {
 	if s == nil {
 		return ""
@@ -175,6 +279,9 @@ func (f *lbFake) route(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
+	if r.Method != http.MethodGet {
+		f.writes++
+	}
 	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/load-balancers"), "/")
 	var seg []string
 	if rest != "" {

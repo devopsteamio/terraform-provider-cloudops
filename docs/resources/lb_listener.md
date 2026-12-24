@@ -78,7 +78,10 @@ terraform import cloudops_lb_listener.https <lb-uuid>:<listener-uuid>
 ```
 
 `ssl_cert` and `ssl_key` are write-only and cannot be imported; if the configuration
-sets them, the first apply after import re-sends them (an in-place update).
+sets them, the first apply after import re-sends them (an in-place update). A
+configuration that leaves them out imports a listener with inline TLS with no change
+(its certificate and key stay as they are): that is how the CloudOps console's
+configuration export writes such a listener, with a comment saying so.
 
 ## Caveats
 

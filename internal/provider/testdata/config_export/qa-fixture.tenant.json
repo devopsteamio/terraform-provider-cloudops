@@ -1,0 +1,398 @@
+{
+  "id": "qafixturetenant",
+  "ssh_keys": [
+    {
+      "id": "4b1c0d2e-0000-4000-8000-000000000001",
+      "key_name": "qa-m7-deploy",
+      "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPLACEHOLDERKEYDATAAAAAAAAAAAAAAAAAAAAAAAAA1 qa-m7"
+    },
+    {
+      "id": "4b1c0d2e-0000-4000-8000-000000000002",
+      "key_name": "qa-m7-ops",
+      "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPLACEHOLDERKEYDATAAAAAAAAAAAAAAAAAAAAAAAAA2 qa-m7"
+    }
+  ],
+  "networks": [
+    {
+      "id": "5c2d1e3f-0000-4000-8000-000000000001",
+      "name": "qa web",
+      "cidr": "10.61.1.0/24",
+      "gateway": null,
+      "dns_servers": null,
+      "bridge_name": "br0",
+      "network_type": "bridge",
+      "parent_network_id": null,
+      "notes": "Notes with \"quotes\", a ${template} and %{directive} that must stay literal"
+    },
+    {
+      "id": "5c2d1e3f-0000-4000-8000-000000000003",
+      "name": "qa-web",
+      "cidr": "10.61.2.0/24",
+      "gateway": "10.61.2.1",
+      "dns_servers": null,
+      "bridge_name": "virbr0",
+      "network_type": "bridge",
+      "parent_network_id": "5c2d1e3f-0000-4000-8000-000000000002",
+      "notes": null
+    }
+  ],
+  "security_groups": [
+    {
+      "id": "6d3e2f40-0000-4000-8000-000000000001",
+      "name": "default",
+      "notes": null,
+      "group_type": "baremetal",
+      "is_default": true,
+      "rules": []
+    },
+    {
+      "id": "6d3e2f40-0000-4000-8000-000000000002",
+      "name": "qa-m7-web",
+      "notes": "Public web tier",
+      "group_type": "virtual",
+      "is_default": false,
+      "rules": [
+        {
+          "id": "7e4f3051-0000-4000-8000-000000000001",
+          "direction": "inbound",
+          "protocol": "tcp",
+          "port_range": "443",
+          "source": "0.0.0.0/0",
+          "destination": "0.0.0.0/0",
+          "action": "allow",
+          "position": 0,
+          "description": "HTTPS"
+        },
+        {
+          "id": "7e4f3051-0000-4000-8000-000000000002",
+          "direction": "inbound",
+          "protocol": "tcp",
+          "port_range": "22",
+          "source": "10.61.0.0/16",
+          "destination": "0.0.0.0/0",
+          "action": "allow",
+          "position": 1,
+          "description": null
+        },
+        {
+          "id": "7e4f3051-0000-4000-8000-000000000003",
+          "direction": "inbound",
+          "protocol": "any",
+          "port_range": null,
+          "source": "0.0.0.0/0",
+          "destination": "0.0.0.0/0",
+          "action": "deny",
+          "position": 2,
+          "description": null
+        }
+      ]
+    }
+  ],
+  "firewall_policies": [
+    {
+      "id": "8f504162-0000-4000-8000-000000000001",
+      "name": "qa-m7-hosts",
+      "description": "Host baseline",
+      "rules": [
+        {
+          "id": "9a615273-0000-4000-8000-000000000001",
+          "direction": "inbound",
+          "protocol": "tcp",
+          "port_range": "22",
+          "source": "10.61.0.0/16",
+          "destination": "0.0.0.0/0",
+          "action": "allow",
+          "position": 0,
+          "description": "SSH from the mesh"
+        }
+      ]
+    }
+  ],
+  "volumes": [
+    {
+      "id": "a1726384-0000-4000-8000-000000000001",
+      "name": "qa-m7-data",
+      "pool_id": "b2837495-0000-4000-8000-000000000001",
+      "size_gb": 100,
+      "description": "Postgres data, a ${template} that must stay literal",
+      "encryption_enabled": true,
+      "tags": {
+        "env": "qa",
+        "team name": "m7"
+      },
+      "iops_limit": 3000,
+      "throughput_limit": 200
+    },
+    {
+      "id": "a1726384-0000-4000-8000-000000000002",
+      "name": "qa-m7-scratch",
+      "pool_id": "b2837495-0000-4000-8000-000000000001",
+      "size_gb": 20,
+      "description": null,
+      "encryption_enabled": false,
+      "tags": null,
+      "iops_limit": null,
+      "throughput_limit": null
+    }
+  ],
+  "object_stores": [
+    {
+      "id": "c3948506-0000-4000-8000-000000000101",
+      "name": "qa-m7-archive",
+      "description": null,
+      "tier": "M",
+      "region": "eu-central-1",
+      "quota_bytes": null,
+      "capacity_alert_pct": 90,
+      "buckets": [
+        {
+          "id": "cb011d84-0000-4000-8000-000000000001",
+          "name": "qa-m7-cold",
+          "versioning_enabled": false,
+          "encryption_enabled": false,
+          "public_read": false,
+          "storage_class": "cold",
+          "quota_bytes": null,
+          "tags": null,
+          "lifecycle_rules": null,
+          "lifecycle_rules_legacy": false
+        },
+        {
+          "id": "cb011d84-0000-4000-8000-000000000002",
+          "name": "qa-m7-legacy",
+          "versioning_enabled": false,
+          "encryption_enabled": true,
+          "public_read": false,
+          "storage_class": "standard",
+          "quota_bytes": null,
+          "tags": null,
+          "lifecycle_rules": null,
+          "lifecycle_rules_legacy": true
+        }
+      ]
+    },
+    {
+      "id": "c3948506-0000-4000-8000-000000000102",
+      "name": "qa-m7-media",
+      "description": "Media assets, a ${template} that must stay literal",
+      "tier": "S",
+      "region": "us-east-1",
+      "quota_bytes": 1099511627776,
+      "capacity_alert_pct": 85,
+      "buckets": [
+        {
+          "id": "cb011d84-0000-4000-8000-000000000003",
+          "name": "qa-m7-assets",
+          "versioning_enabled": true,
+          "encryption_enabled": true,
+          "public_read": true,
+          "storage_class": "standard",
+          "quota_bytes": 10737418240,
+          "tags": {
+            "team": "m7"
+          },
+          "lifecycle_rules": [
+            {
+              "id": "expire-30d",
+              "prefix": null,
+              "expiration_days": 30
+            },
+            {
+              "id": null,
+              "prefix": "tmp/${x}/",
+              "expiration_days": 1
+            }
+          ],
+          "lifecycle_rules_legacy": false
+        }
+      ]
+    }
+  ],
+  "load_balancers": [
+    {
+      "id": "d4a59617-0000-4000-8000-000000000001",
+      "name": "qa-m7-internal",
+      "description": null,
+      "server_id": "e5b6a728-0000-4000-8000-000000000001",
+      "lb_type": "internal",
+      "stats_port": 8404,
+      "backend_pools": [
+        {
+          "id": "e7c8d940-0000-4000-8000-000000000001",
+          "name": "qa-m7-db",
+          "algorithm": "roundrobin",
+          "health_check_enabled": true,
+          "health_check_type": "tcp",
+          "health_check_path": null,
+          "health_check_interval": 10,
+          "health_check_timeout": 5,
+          "health_check_healthy_threshold": 3,
+          "health_check_unhealthy_threshold": 3,
+          "health_check_expected_status": "200",
+          "sticky_enabled": false,
+          "sticky_type": null,
+          "sticky_cookie_name": null,
+          "sticky_ttl": null,
+          "connection_limit": 200,
+          "targets": [
+            {
+              "id": "f8d9ea51-0000-4000-8000-000000000001",
+              "server_id": null,
+              "ip_address": "10.61.0.5",
+              "port": 5432,
+              "weight": 100,
+              "enabled": true
+            }
+          ]
+        }
+      ],
+      "listeners": [
+        {
+          "id": "a9eafb62-0000-4000-8000-000000000001",
+          "name": "pg",
+          "port": 5432,
+          "protocol": "TCP",
+          "ssl_certificate_id": null,
+          "inline_tls": false,
+          "default_pool_id": "e7c8d940-0000-4000-8000-000000000001",
+          "max_connections": 500,
+          "rate_limit_rps": null,
+          "rate_limit_burst": null,
+          "rules": []
+        }
+      ]
+    },
+    {
+      "id": "d4a59617-0000-4000-8000-000000000002",
+      "name": "qa-m7-web",
+      "description": "Public web tier",
+      "server_id": "e5b6a728-0000-4000-8000-000000000001",
+      "lb_type": "external",
+      "stats_port": 9404,
+      "backend_pools": [
+        {
+          "id": "e7c8d940-0000-4000-8000-000000000002",
+          "name": "qa-m7-api",
+          "algorithm": "leastconn",
+          "health_check_enabled": true,
+          "health_check_type": "tcp",
+          "health_check_path": null,
+          "health_check_interval": 10,
+          "health_check_timeout": 5,
+          "health_check_healthy_threshold": 3,
+          "health_check_unhealthy_threshold": 3,
+          "health_check_expected_status": "200",
+          "sticky_enabled": false,
+          "sticky_type": null,
+          "sticky_cookie_name": null,
+          "sticky_ttl": null,
+          "connection_limit": null,
+          "targets": [
+            {
+              "id": "f8d9ea51-0000-4000-8000-000000000002",
+              "server_id": null,
+              "ip_address": "10.0.0.21",
+              "port": 9000,
+              "weight": 50,
+              "enabled": false
+            }
+          ]
+        },
+        {
+          "id": "e7c8d940-0000-4000-8000-000000000003",
+          "name": "qa-m7-www",
+          "algorithm": "roundrobin",
+          "health_check_enabled": true,
+          "health_check_type": "http",
+          "health_check_path": "/healthz",
+          "health_check_interval": 15,
+          "health_check_timeout": 5,
+          "health_check_healthy_threshold": 3,
+          "health_check_unhealthy_threshold": 3,
+          "health_check_expected_status": "200-299",
+          "sticky_enabled": true,
+          "sticky_type": "cookie",
+          "sticky_cookie_name": "SRVID",
+          "sticky_ttl": 3600,
+          "connection_limit": null,
+          "targets": [
+            {
+              "id": "f8d9ea51-0000-4000-8000-000000000003",
+              "server_id": "e5b6a728-0000-4000-8000-000000000002",
+              "ip_address": "10.0.0.11",
+              "port": 8080,
+              "weight": 100,
+              "enabled": true
+            },
+            {
+              "id": "f8d9ea51-0000-4000-8000-000000000004",
+              "server_id": null,
+              "ip_address": "10.0.0.12",
+              "port": 8080,
+              "weight": 150,
+              "enabled": true
+            }
+          ]
+        }
+      ],
+      "listeners": [
+        {
+          "id": "a9eafb62-0000-4000-8000-000000000002",
+          "name": "http",
+          "port": 80,
+          "protocol": "HTTP",
+          "ssl_certificate_id": null,
+          "inline_tls": false,
+          "default_pool_id": "e7c8d940-0000-4000-8000-000000000003",
+          "max_connections": null,
+          "rate_limit_rps": 100,
+          "rate_limit_burst": 200,
+          "rules": [
+            {
+              "id": "baf00c73-0000-4000-8000-000000000001",
+              "name": "api",
+              "priority": 10,
+              "condition_type": "path_prefix",
+              "condition_value": "/api/",
+              "target_pool_id": "e7c8d940-0000-4000-8000-000000000002"
+            },
+            {
+              "id": "baf00c73-0000-4000-8000-000000000002",
+              "name": "tenant-header",
+              "priority": 20,
+              "condition_type": "header",
+              "condition_value": "X-Tpl: ${not-an-expression}",
+              "target_pool_id": "e7c8d940-0000-4000-8000-000000000002"
+            }
+          ]
+        },
+        {
+          "id": "a9eafb62-0000-4000-8000-000000000003",
+          "name": "https",
+          "port": 443,
+          "protocol": "HTTPS",
+          "ssl_certificate_id": "c0a1b2c3-0000-4000-8000-000000000001",
+          "inline_tls": false,
+          "default_pool_id": "e7c8d940-0000-4000-8000-000000000003",
+          "max_connections": 5000,
+          "rate_limit_rps": null,
+          "rate_limit_burst": null,
+          "rules": []
+        },
+        {
+          "id": "a9eafb62-0000-4000-8000-000000000004",
+          "name": "https-legacy",
+          "port": 8443,
+          "protocol": "HTTPS",
+          "ssl_certificate_id": null,
+          "inline_tls": true,
+          "default_pool_id": "e7c8d940-0000-4000-8000-000000000002",
+          "max_connections": null,
+          "rate_limit_rps": null,
+          "rate_limit_burst": null,
+          "rules": []
+        }
+      ]
+    }
+  ]
+}

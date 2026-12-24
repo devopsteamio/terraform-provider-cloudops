@@ -47,19 +47,75 @@ type Client struct {
 	userAgent string
 	retryMax  int
 	http      *http.Client
+
+	// unconfigured, when set, is returned by every tenant API call: the
+	// provider was configured without a tenant endpoint/token (a config that
+	// only manages marketplace listings), so a tenant resource fails at plan
+	// or apply time with an actionable message instead of the whole provider
+	// failing to configure.
+	unconfigured error
+
+	// marketplace is the control-plane client (org API token, cpt_...), or
+	// nil with marketplaceErr saying why it is not available.
+	marketplace    *MarketplaceClient
+	marketplaceErr error
+}
+
+// Unconfigured returns a Client whose every tenant API call fails with reason.
+// The provider hands it to resources when no tenant endpoint/token is set, so
+// marketplace-only configurations work and tenant resources fail clearly.
+func Unconfigured(reason error) *Client {
+	return &Client{unconfigured: reason}
+}
+
+// SetMarketplace attaches the control-plane client, or the reason there is
+// none (err), for the marketplace resources to pick up via Marketplace().
+func (c *Client) SetMarketplace(m *MarketplaceClient, err error) {
+	c.marketplace = m
+	c.marketplaceErr = err
+}
+
+// Marketplace returns the control-plane client, or an error explaining why the
+// provider has none (typically: control_plane_token is not set).
+func (c *Client) Marketplace() (*MarketplaceClient, error) {
+	if c.marketplace == nil {
+		if c.marketplaceErr != nil {
+			return nil, c.marketplaceErr
+		}
+		return nil, fmt.Errorf("the control-plane API is not configured")
+	}
+	return c.marketplace, nil
 }
 
 // APIError is a non-2xx response from the API.
 type APIError struct {
 	StatusCode int
 	// Detail is FastAPI's {"detail": "..."} message when present, else the raw body (truncated).
+	// For the control-plane API it is the {"error": "..."} message.
 	Detail string
+	// Code is the control-plane API's machine-readable {"code": "..."}
+	// (INSUFFICIENT_SCOPE, INVALID_STATE, ...). Empty for the tenant API.
+	Code string
+	// Field is the control-plane API's {"field": "..."}, when the refusal names one.
+	Field  string
 	Method string
 	Path   string
 }
 
 func (e *APIError) Error() string {
+	if e.Code != "" {
+		return fmt.Sprintf("cloudops api: %s %s: %d %s: %s", e.Method, e.Path, e.StatusCode, e.Code, e.Detail)
+	}
 	return fmt.Sprintf("cloudops api: %s %s: %d: %s", e.Method, e.Path, e.StatusCode, e.Detail)
+}
+
+// ErrorCode returns the control-plane API error code carried by err, or "".
+func ErrorCode(err error) string {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Code
+	}
+	return ""
 }
 
 // IsNotFound reports whether err is an APIError with status 404. Resources use
@@ -146,6 +202,9 @@ func isLoopbackHost(host string) bool {
 // marshaled as the JSON body; out (optional) receives the decoded response.
 // query (optional) is appended. 2xx with empty body and out != nil is fine.
 func (c *Client) Do(ctx context.Context, method, path string, query url.Values, in, out any) error {
+	if c.unconfigured != nil {
+		return c.unconfigured
+	}
 	if !strings.HasPrefix(path, "/") {
 		return fmt.Errorf("path must be absolute, got %q", path)
 	}

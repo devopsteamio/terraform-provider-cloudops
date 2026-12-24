@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/devopsteamio/terraform-provider-cloudops/internal/client"
 )
@@ -193,4 +195,187 @@ func liveSweep(t *testing.T, c *client.Client) {
 	} else {
 		t.Logf("sweep: list security groups: %v", err)
 	}
+}
+
+// liveListingPrefix names everything TestAccLiveMarketplace makes. The sweep
+// deletes only what carries it.
+const liveListingPrefix = "qa-tfacc-live-"
+
+// TestAccLiveMarketplace runs the marketplace resources against a REAL control
+// plane with an org API token (cpt_, "Change listings" ticked): create a draft
+// listing, read it back through the data source and an import, reprice it in
+// place, delete it, and confirm through the API that nothing is left.
+//
+// The listing is never published, and its SSH host is a name under .invalid,
+// which never resolves: no server is contacted and nobody can see or rent it.
+// The platform's own SSH check therefore fails, which a draft survives.
+//
+// Gated like TestAccLiveSmoke, by its own switch: a reprice and a delete made
+// with a token are emailed to the organization's owners, so a scheduler can run
+// this less often than the tenant suite.
+func TestAccLiveMarketplace(t *testing.T) {
+	if os.Getenv("CLOUDOPS_ACC_LIVE_MARKETPLACE") != "1" {
+		t.Skip("live marketplace test skipped: set CLOUDOPS_ACC_LIVE_MARKETPLACE=1 (plus CLOUDOPS_CP_ENDPOINT and CLOUDOPS_CP_TOKEN) to run against a real control plane")
+	}
+	endpoint, token := os.Getenv("CLOUDOPS_CP_ENDPOINT"), os.Getenv("CLOUDOPS_CP_TOKEN")
+	if endpoint == "" || token == "" {
+		// The endpoint is required, not defaulted: the default is production.
+		t.Fatal("CLOUDOPS_ACC_LIVE_MARKETPLACE=1 but CLOUDOPS_CP_ENDPOINT/CLOUDOPS_CP_TOKEN are not set")
+	}
+	// A listing needs no tenant; prove it whatever the job exports.
+	t.Setenv("CLOUDOPS_ENDPOINT", "")
+	t.Setenv("CLOUDOPS_API_TOKEN", "")
+
+	c, err := client.NewMarketplace(client.MarketplaceConfig{Endpoint: endpoint, Token: token})
+	if err != nil {
+		t.Fatalf("control-plane client config: %v", err)
+	}
+	if err := liveMarketplaceSweep(t, c); err != nil {
+		t.Fatalf("sweep before the test: %v", err)
+	}
+	// Also after a failed step, where the framework's own destroy may not get through.
+	t.Cleanup(func() {
+		if err := liveMarketplaceSweep(t, c); err != nil {
+			t.Errorf("sweep after the test: %v", err)
+		}
+	})
+
+	name := fmt.Sprintf("%s%d", liveListingPrefix, time.Now().UnixNano()%1_000_000_000)
+	config := func(price int) string {
+		return fmt.Sprintf(`
+provider "cloudops" {} # control plane endpoint/token from env
+
+resource "cloudops_marketplace_ssh_key" "live" {
+  name = %[1]q
+}
+
+resource "cloudops_marketplace_listing" "live" {
+  title               = %[1]q
+  description         = "Automated test listing. Never published."
+  location_country    = "RO"
+  price_per_day_cents = %[2]d
+  ssh_host            = "%[1]s.invalid"
+  ssh_user            = "root"
+  ssh_key_id          = cloudops_marketplace_ssh_key.live.id
+  published           = false
+}
+
+data "cloudops_marketplace_listings" "drafts" {
+  status     = "draft"
+  depends_on = [cloudops_marketplace_listing.live]
+}
+`, name, price)
+	}
+
+	const res = "cloudops_marketplace_listing.live"
+	var id string
+	checkServer := func(price int64) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			l, err := c.GetListing(context.Background(), id)
+			if err != nil {
+				return fmt.Errorf("read listing %s from the API: %w", id, err)
+			}
+			if l.Status != "draft" || l.PricePerDayCents == nil || *l.PricePerDayCents != price {
+				return fmt.Errorf("the API does not have the listing as a draft at %d cents: %+v", price, *l)
+			}
+			return nil
+		}
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProtoV6ProviderFactories,
+		CheckDestroy: func(*terraform.State) error {
+			listings, keys, err := liveMarketplaceLeftovers(c)
+			if err != nil {
+				return err
+			}
+			if len(listings)+len(keys) > 0 {
+				return fmt.Errorf("left after destroy: %d listings, %d SSH keys", len(listings), len(keys))
+			}
+			return nil
+		},
+		Steps: []resource.TestStep{
+			{ // Create the draft.
+				Config: config(1200),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrWith(res, "id", func(v string) error { id = v; return nil }),
+					resource.TestCheckResourceAttr(res, "status", "draft"),
+					resource.TestCheckResourceAttr(res, "published", "false"),
+					resource.TestCheckResourceAttr(res, "price_per_day_cents", "1200"),
+					resource.TestCheckResourceAttrSet("cloudops_marketplace_ssh_key.live", "fingerprint"),
+					resource.TestCheckTypeSetElemNestedAttrs("data.cloudops_marketplace_listings.drafts", "listings.*",
+						map[string]string{"title": name, "status": "draft"}),
+				),
+			},
+			// Import round-trip. ssh_key_id is an input the API never returns; the others change when the
+			// platform's own SSH check, which runs in the background, finds the test host unreachable.
+			{
+				ResourceName:            res,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"ssh_key_id", "ssh_validation_state", "ssh_validation_error", "updated_at"},
+			},
+			{ // Reprice in place.
+				Config: config(1500),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(res, plancheck.ResourceActionUpdate),
+				}},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrPtr(res, "id", &id),
+					resource.TestCheckResourceAttr(res, "price_per_day_cents", "1500"),
+					checkServer(1500),
+				),
+			},
+		},
+	})
+}
+
+// liveMarketplaceLeftovers returns the ids of this test's listings and keys.
+func liveMarketplaceLeftovers(c *client.MarketplaceClient) (listings, keys []string, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	ls, err := c.ListListings(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list listings: %w", err)
+	}
+	for _, l := range ls {
+		if l.Title != nil && strings.HasPrefix(*l.Title, liveListingPrefix) {
+			listings = append(listings, l.ID)
+		}
+	}
+	ks, err := c.ListSSHKeys(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list SSH keys: %w", err)
+	}
+	for _, k := range ks {
+		if strings.HasPrefix(k.Name, liveListingPrefix) {
+			keys = append(keys, k.ID)
+		}
+	}
+	return listings, keys, nil
+}
+
+// liveMarketplaceSweep deletes what an aborted run left, and fails when it
+// cannot: a leftover on a real marketplace must not go unnoticed.
+func liveMarketplaceSweep(t *testing.T, c *client.MarketplaceClient) error {
+	t.Helper()
+	listings, keys, err := liveMarketplaceLeftovers(c)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	for _, id := range listings {
+		t.Logf("sweep: deleting listing %s", id)
+		if _, err := c.DeleteListing(ctx, id); err != nil && !client.IsGone(err) {
+			return fmt.Errorf("delete listing %s: %w", id, err)
+		}
+	}
+	for _, id := range keys {
+		t.Logf("sweep: deleting SSH key %s", id)
+		if err := c.DeleteSSHKey(ctx, id); err != nil && !client.IsGone(err) {
+			return fmt.Errorf("delete SSH key %s: %w", id, err)
+		}
+	}
+	return nil
 }

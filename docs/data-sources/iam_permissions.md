@@ -2,14 +2,14 @@
 page_title: "cloudops_iam_permissions Data Source - terraform-provider-cloudops"
 subcategory: "IAM"
 description: |-
-  The static catalog of valid IAM permission components: the resources and actions that can be combined as `resource:action` in `cloudops_iam_role.permissions`, plus the accepted wildcard forms.
+  The static catalog of valid IAM permission components: the resources and actions that can be combined as `resource:action` in an IAM role's permissions, plus the accepted wildcard forms.
 ---
 
 # cloudops_iam_permissions (Data Source)
 
 The static catalog of valid IAM permission components: the resources and actions that
-can be combined as `resource:action` in `cloudops_iam_role.permissions`, plus the
-accepted wildcard forms. Useful for validating or generating role permissions.
+can be combined as `resource:action` in an IAM role's permissions, plus the
+accepted wildcard forms. Roles themselves are managed in the tenant console.
 
 -> The permission layer is currently declarative — API access is enforced by
 organization role, not by these permission strings (planned platform work).
@@ -19,10 +19,8 @@ organization role, not by these permission strings (planned platform work).
 ```hcl
 data "cloudops_iam_permissions" "catalog" {}
 
-# A role that can read everything
-resource "cloudops_iam_role" "global_reader" {
-  name        = "global-reader"
-  permissions = [for r in data.cloudops_iam_permissions.catalog.resources : "${r}:read"]
+output "read_permissions" {
+  value = [for r in data.cloudops_iam_permissions.catalog.resources : "${r}:read"]
 }
 ```
 

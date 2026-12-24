@@ -28,6 +28,13 @@ var (
 
 func init() { registerResource(NewLoadBalancerResource) }
 
+// lbDefaultBootstrapPort is bootstrap_port's default. The API has no such
+// field (the port is only the provider's temporary create-time listener), so
+// an imported load balancer reads it as this default: what a configuration
+// that leaves it out plans, and what every load balancer created with the
+// default has in state.
+const lbDefaultBootstrapPort = 65535
+
 // NewLoadBalancerResource registers cloudops_load_balancer.
 func NewLoadBalancerResource() resource.Resource {
 	return &LoadBalancerResource{}
@@ -112,10 +119,11 @@ func (r *LoadBalancerResource) Schema(_ context.Context, _ resource.SchemaReques
 			"bootstrap_port": schema.Int64Attribute{
 				MarkdownDescription: "Port used by the temporary `tf-bootstrap` listener during " +
 					"creation only (default `65535`). Set this if another load balancer on the " +
-					"same server already occupies it. Has no effect after create.",
+					"same server already occupies it. Has no effect after create. Not in the " +
+					"API: an imported load balancer reads it as `65535`.",
 				Optional: true,
 				Computed: true,
-				Default:  int64default.StaticInt64(65535),
+				Default:  int64default.StaticInt64(lbDefaultBootstrapPort),
 			},
 			"status": schema.StringAttribute{
 				MarkdownDescription: "Lifecycle status: `pending` → `provisioning` → `active` | " +
@@ -281,6 +289,11 @@ func (r *LoadBalancerResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 	lbSetLoadBalancerState(&state, lb)
+	// bootstrap_port is not in the API: keep the value in state, and give an
+	// import (null) the default, or a config without it would plan an update.
+	if state.BootstrapPort.IsNull() {
+		state.BootstrapPort = types.Int64Value(lbDefaultBootstrapPort)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 

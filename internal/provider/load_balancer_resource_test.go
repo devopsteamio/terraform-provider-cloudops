@@ -60,11 +60,12 @@ resource "cloudops_load_balancer" "test" {
 					},
 				),
 			},
-			{ // Import round-trip. bootstrap_port is create-only config, not importable.
-				ResourceName:            "cloudops_load_balancer.test",
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"bootstrap_port"},
+			{ // Import round-trip: every attribute, bootstrap_port included (an
+				// import reads it as its default, which is what a config that leaves
+				// it out plans).
+				ResourceName:      "cloudops_load_balancer.test",
+				ImportState:       true,
+				ImportStateVerify: true,
 			},
 			{ // In-place update of the two updatable fields.
 				Config: config("updated description", 9404),

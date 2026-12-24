@@ -23,8 +23,8 @@ func NewIAMPermissionsDataSource() datasource.DataSource {
 	return &IAMPermissionsDataSource{}
 }
 
-// IAMPermissionsDataSource exposes the static permission vocabulary used by
-// cloudops_iam_role.permissions.
+// IAMPermissionsDataSource exposes the static permission vocabulary of IAM
+// roles.
 type IAMPermissionsDataSource struct {
 	client *client.Client
 }
@@ -43,7 +43,7 @@ func (d *IAMPermissionsDataSource) Metadata(_ context.Context, req datasource.Me
 func (d *IAMPermissionsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "The static catalog of valid IAM permission components: the resources " +
-			"and actions that may be combined as `resource:action` in `cloudops_iam_role.permissions`, " +
+			"and actions that may be combined as `resource:action` in an IAM role's permissions, " +
 			"plus the accepted wildcard forms.",
 		Attributes: map[string]schema.Attribute{
 			"resources": schema.ListAttribute{

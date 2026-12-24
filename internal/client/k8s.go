@@ -207,7 +207,8 @@ func (c *Client) DeployKubernetesCluster(ctx context.Context, id string, force b
 
 // DestroyKubernetesCluster starts an async teardown (kubespray reset.yml).
 // Allowed from running|failed|destroying|scaling; the backend deletes the
-// cluster record when the teardown finishes, so poll GET until it 404s.
+// cluster record when the reset SUCCEEDS, so poll GET until it 404s. A reset
+// that does not finish keeps the record as "failed" with the reason.
 // For imported clusters without an AWX inventory the record is deleted
 // synchronously ({"status": "deregistered"} — response deliberately not
 // decoded, its shape differs from the cluster schema).
@@ -215,9 +216,10 @@ func (c *Client) DestroyKubernetesCluster(ctx context.Context, id string) error 
 	return c.Do(ctx, http.MethodPost, "/api/kubernetes/"+id+"/destroy", nil, nil, nil)
 }
 
-// DeleteKubernetesCluster deletes the cluster RECORD only (plus best-effort
-// AWX inventory cleanup). It does not reset the nodes — use Destroy first
-// for a real teardown.
+// DeleteKubernetesCluster deletes the cluster RECORD only. It does not reset
+// the nodes, so the backend refuses it (409) for a cluster kubespray ran on:
+// Destroy removes those. It serves a never-deployed or imported
+// (observe) cluster, and is a no-op 404 after a successful Destroy.
 func (c *Client) DeleteKubernetesCluster(ctx context.Context, id string) error {
 	return c.Do(ctx, http.MethodDelete, "/api/kubernetes/"+id, nil, nil, nil)
 }

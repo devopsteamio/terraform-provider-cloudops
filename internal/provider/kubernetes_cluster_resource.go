@@ -797,7 +797,7 @@ func (r *KubernetesClusterResource) Delete(ctx context.Context, req resource.Del
 						}
 						return client.WaitState{}, err
 					}
-					return client.WaitState{Done: c.Status == "destroyed", Status: c.Status}, nil
+					return k8sTeardownState(c)
 				})
 			if err != nil {
 				resp.Diagnostics.AddError("Cluster teardown did not complete", err.Error())
@@ -810,6 +810,27 @@ func (r *KubernetesClusterResource) Delete(ctx context.Context, req resource.Del
 	if err := r.client.DeleteKubernetesCluster(ctx, id); err != nil && !client.IsGone(err) {
 		resp.Diagnostics.AddError("Failed to delete Kubernetes cluster record", err.Error())
 	}
+}
+
+// k8sTeardownState reads one poll of a cluster teardown. Only a successful
+// reset removes the record (a 404, handled by the caller, or "destroyed"). A
+// reset that did not finish keeps the record as "failed" with the reason and
+// the hosts it may still run on (the backend used to delete it anyway, leaving
+// the cluster running with no record), so "failed" ends the wait with that
+// reason instead of polling until the timeout.
+func k8sTeardownState(c *client.KubernetesCluster) (client.WaitState, error) {
+	switch c.Status {
+	case "destroyed":
+		return client.WaitState{Done: true, Status: c.Status}, nil
+	case "failed":
+		reason := "no reason given"
+		if c.StatusMessage != nil && *c.StatusMessage != "" {
+			reason = *c.StatusMessage
+		}
+		return client.WaitState{Status: c.Status}, fmt.Errorf(
+			"the teardown did not finish and the cluster record was kept: %s", reason)
+	}
+	return client.WaitState{Status: c.Status}, nil
 }
 
 func (r *KubernetesClusterResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

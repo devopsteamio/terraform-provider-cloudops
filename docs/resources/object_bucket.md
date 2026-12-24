@@ -82,6 +82,11 @@ Buckets use a composite import id: `<object_store_id>:<bucket_id>`.
 terraform import cloudops_object_bucket.assets <store-uuid>:<bucket-uuid>
 ```
 
+An import reads `lifecycle_rules` as the JSON the API answers, keys sorted. To import with
+no change, write the rules with `jsonencode([...])` naming exactly the keys each stored rule
+has (for example `{ id = "expire-30d", expiration_days = 30 }` for a rule with no prefix),
+which is what the CloudOps console's configuration export writes.
+
 ## Caveats
 
 - **`lifecycle_rules` is a two-step create.** The create API does not accept them, so

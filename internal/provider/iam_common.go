@@ -8,21 +8,11 @@ import (
 	"github.com/devopsteamio/terraform-provider-cloudops/internal/client"
 )
 
-// Family-scoped helpers for the IAM resources/data sources. Prefixed iam* to
+// Family-scoped helpers for the IAM data sources. There are no IAM resources:
+// every IAM write route refuses an API token (backend/app/modules/iam/api.py,
+// _reject_token_principal), and the provider has nothing else. Prefixed iam* to
 // avoid symbol collisions with other resource families (per repo convention:
 // generic helpers live in helpers.go only).
-
-// iamWriteDeprecation is the DeprecationMessage of the four IAM write
-// resources (cloudops_iam_role, cloudops_iam_group,
-// cloudops_iam_group_membership, cloudops_iam_user_role_assignment). The
-// provider authenticates only with an API token, and every IAM write route in
-// backend/app/modules/iam/api.py refuses a token principal with 403
-// (_reject_token_principal), so these resources can never apply. Terraform
-// prints this as a warning on any configuration that uses one of them.
-const iamWriteDeprecation = "IAM writes refuse API tokens (403), and the provider " +
-	"authenticates only with an API token, so this resource cannot be applied. Manage IAM " +
-	"in the tenant console. This resource will be removed in the next minor release of the " +
-	"provider. The IAM data sources are not affected."
 
 // iamStringsToList converts an API string slice to a known types.List.
 func iamStringsToList(ss []string) types.List {
@@ -31,27 +21,6 @@ func iamStringsToList(ss []string) types.List {
 		vals = append(vals, types.StringValue(s))
 	}
 	return types.ListValueMust(types.StringType, vals)
-}
-
-// iamStringsToSet converts an API string slice to a known types.Set.
-func iamStringsToSet(ss []string) types.Set {
-	vals := make([]attr.Value, 0, len(ss))
-	for _, s := range ss {
-		vals = append(vals, types.StringValue(s))
-	}
-	return types.SetValueMust(types.StringType, vals)
-}
-
-// iamElementsToStrings extracts the string values of a known List/Set's
-// elements (from .Elements()). Unknown/null elements are skipped.
-func iamElementsToStrings(elems []attr.Value) []string {
-	out := make([]string, 0, len(elems))
-	for _, e := range elems {
-		if s, ok := e.(types.String); ok && !s.IsNull() && !s.IsUnknown() {
-			out = append(out, s.ValueString())
-		}
-	}
-	return out
 }
 
 // iamUserModel is the shared TF view of a tenant user, used by both the

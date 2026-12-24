@@ -4,7 +4,8 @@
 //
 //	go run ./internal/fake/cmd/fakeapi
 //
-// prints the base URL + token, then serves until interrupted.
+// prints the base URL + token (and the control-plane fake's, for the
+// cloudops_marketplace_* resources), then serves until interrupted.
 package main
 
 import (
@@ -38,7 +39,11 @@ func main() {
 	})
 	s.Register(fake.Collection{Path: "/api/secrets", ListEnvelope: "secrets"})
 
+	cp := fake.NewControlPlane()
+	defer cp.Close()
+
 	fmt.Printf("CLOUDOPS_ENDPOINT=%s\nCLOUDOPS_API_TOKEN=%s\n", s.URL, fake.Token)
+	fmt.Printf("CLOUDOPS_CP_ENDPOINT=%s\nCLOUDOPS_CP_TOKEN=%s\n", cp.URL, fake.CPWriteToken)
 
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, os.Interrupt)

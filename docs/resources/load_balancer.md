@@ -67,7 +67,8 @@ output "web_lb_address" {
   Updatable in place, but the change is DB-only until the next config apply.
 - `bootstrap_port` (Number, Optional) Port used by the temporary `tf-bootstrap`
   listener during creation only (default `65535`). Set this if another load balancer
-  on the same server already occupies it. Has no effect after create.
+  on the same server already occupies it. Has no effect after create. The API has no
+  such field: an imported load balancer reads it as `65535`.
 - `create_timeout_minutes` (Number, Optional) How long to wait for provisioning to
   reach `active`. Default `20`.
 - `delete_timeout_minutes` (Number, Optional) How long to wait for the decommission
@@ -89,6 +90,12 @@ output "web_lb_address" {
 ```sh
 terraform import cloudops_load_balancer.web <load-balancer-uuid>
 ```
+
+Every attribute is read back from the API except `bootstrap_port` (create-only, not
+stored by the platform), which an import sets to its default `65535`; a configuration
+that leaves it out plans no change. `create_timeout_minutes`/`delete_timeout_minutes`
+import as unset. Listeners, pools, targets and rules are separate resources, imported
+on their own.
 
 ## Caveats
 
